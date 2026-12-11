@@ -5,9 +5,12 @@ from langgraph.types import Command
 from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
 
 from agent import Agent, WRITE_TOOLS
+from threat import Threat
 
 
 st.set_page_config(page_title="Workspace Agent", page_icon="🤖")
+
+threat = Threat()
 
 
 @st.cache_resource
@@ -34,7 +37,7 @@ def show_history(messages):
 
         elif isinstance(message, AIMessage):
             with st.chat_message("assistant"):
-                text = get_text(message)
+                text = threat.clean_reply(get_text(message))
                 if text:
                     st.markdown(text)
                 for call in message.tool_calls:
@@ -57,9 +60,7 @@ def run_agent(graph, config, graph_input):
     st.rerun()
 
 
-def show_permission_box(graph, config, messages):
-    pending = [c for c in messages[-1].tool_calls if c["name"] in WRITE_TOOLS]
-
+def show_permission_box(graph, config, pending):
     with st.container(border=True):
         st.warning("✋ The agent wants to make changes. Allow it?")
         for call in pending:
@@ -94,14 +95,17 @@ config = {"configurable": {"thread_id": st.session_state.thread_id}}
 
 snapshot = graph.get_state(config)
 messages = snapshot.values.get("messages", [])
+interrupts = [item for task in snapshot.tasks for item in task.interrupts]
 
 show_history(messages)
 
-if snapshot.next:
-    show_permission_box(graph, config, messages)
+if interrupts:
+    show_permission_box(graph, config, interrupts[0].value)
     st.chat_input("Allow or deny the action above first", disabled=True)
 else:
-    prompt = st.chat_input("Tell the agent what to do...")
+    prompt = st.chat_input(
+        "Tell the agent what to do...", max_chars=Threat.MAX_INPUT_CHARS
+    )
     if prompt:
         st.chat_message("user").markdown(prompt)
         run_agent(graph, config, {"messages": [HumanMessage(content=prompt)]})

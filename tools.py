@@ -14,6 +14,8 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from langchain_core.tools import StructuredTool
 
+from threat import Threat
+
 
 class WorkspaceTools:
     SCOPES = [
@@ -24,6 +26,8 @@ class WorkspaceTools:
 
     def __init__(self):
         load_dotenv()
+
+        self.threat = Threat()
 
         self.base_dir = Path(__file__).resolve().parent
 
@@ -270,6 +274,8 @@ class WorkspaceTools:
             for address in recipients
         ):
             raise ValueError("Invalid email address.")
+
+        self.threat.check_recipients(recipients)
 
         return recipients
 
